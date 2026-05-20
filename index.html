@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZenGo - AlphaZero Interactive Go Web Playroom</title>
+    <!-- Google Fonts: Plus Jakarta Sans for premium modern look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Modern Header -->
+        <header class="main-header">
+            <div class="logo-area">
+                <span class="logo-accent">Zen</span>Go
+                <span class="badge">AlphaZero Engine</span>
+            </div>
+            <div class="header-controls">
+                <button id="btn-rules-info" class="btn btn-secondary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    ルール説明
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic Game Setup Overlay -->
+        <div id="setup-overlay" class="modal-overlay">
+            <div class="setup-card glassmorphic">
+                <h2>対局設定</h2>
+                <p class="subtitle">AlphaZeroの探索ロジックを搭載したAIとの対局を設定してください。</p>
+
+                <div class="setup-section">
+                    <label>碁盤のサイズ</label>
+                    <div class="btn-group" id="size-selector">
+                        <button class="btn btn-select active" data-size="9">9 × 9 <small>(推奨・高速)</small></button>
+                        <button class="btn btn-select" data-size="13">13 × 13</button>
+                        <button class="btn btn-select" data-size="19">19 × 19</button>
+                    </div>
+                </div>
+
+                <div class="setup-section">
+                    <label>あなたの手番</label>
+                    <div class="btn-group" id="color-selector">
+                        <button class="btn btn-select active" data-color="black">黒番 (先手)</button>
+                        <button class="btn btn-select" data-color="white">白番 (後手・コミ6.5)</button>
+                        <button class="btn btn-select" data-color="random">おまかせ (ランダム)</button>
+                    </div>
+                </div>
+
+                <div class="setup-section">
+                    <label>AIの探索強度 (MCTSシミュレーション回数)</label>
+                    <div class="btn-group" id="difficulty-selector">
+                        <button class="btn btn-select" data-playouts="100">カジュアル <small>(100回)</small></button>
+                        <button class="btn btn-select active" data-playouts="400">プロ級 <small>(400回)</small></button>
+                        <button class="btn btn-select" data-playouts="1000">十段 AI <small>(1000回)</small></button>
+                        <button class="btn btn-select" data-playouts="2000">名人 AI <small>(2000回・熟考)</small></button>
+                        <button class="btn btn-select" data-playouts="3000">棋聖 God <small>(3000回・深読)</small></button>
+                    </div>
+                    <small class="help-text">シミュレーション回数が多いほどAIは深く思考しますが、計算時間が増加します。</small>
+                </div>
+
+                <button id="btn-start-game" class="btn btn-primary btn-large">対局開始</button>
+            </div>
+        </div>
+
+        <!-- Rules Info Overlay -->
+        <div id="rules-overlay" class="modal-overlay hidden">
+            <div class="modal-card glassmorphic">
+                <div class="modal-header">
+                    <h3>囲碁と対局ルール</h3>
+                    <button class="btn-close" id="btn-close-rules">×</button>
+                </div>
+                <div class="modal-body">
+                    <h4>基本ルール (中国ルール準拠)</h4>
+                    <ul>
+                        <li><strong>交互に着手：</strong> 黒と白が交互に碁盤の交点に石を置きます。</li>
+                        <li><strong>呼吸点（リバティ）：</strong> 石の上下左右に隣接する空点です。呼吸点がなくなった石（または石のグループ）は盤上から取り除かれ、相手の「アゲハマ（捕虜）」になります。</li>
+                        <li><strong>着手禁止点（自殺手）：</strong> 石を置いた瞬間にその石の呼吸点が0になり、かつ相手の石も取れない場所には置けません。</li>
+                        <li><strong>コウ（着手禁止ルール）：</strong> 同一の盤面状態を繰り返す着手は禁止されています。本エンジンは複雑な繰り返しを完全に防ぐ「Position Superko（広域同型反復禁止）」を採用しています。</li>
+                        <li><strong>地（スコア）の計算：</strong> 「整地（Area Scoring）」を採用しています。盤上の自分の石の数 ＋ 自分の石で囲んだ空点の合計で競います。白には先手の有利を相殺するため<strong>6.5目のコミ</strong>が与えられます。</li>
+                    </ul>
+                    <h4>MCTS (モンテカルロ木探索) Telemetryの読み方</h4>
+                    <p>右側の統計パネルには、AIが着手決定の過程で頭の中で行った「数千回の脳内シミュレーション」のログが表示されます。</p>
+                    <ul>
+                        <li><strong>先験確率 (Prior P)：</strong> ニューラルネットワーク評価に基づく、その手が「直感的に良い」とされる確率（初期の探索ガイド）。</li>
+                        <li><strong>訪問回数 (Visits N)：</strong> AIがその手を重点的に検証（脳内プレイアウト）した回数。最終的に最も訪問回数が多い手が採用されます。</li>
+                        <li><strong>行動価値 (Value Q)：</strong> AIがその手を打った時の勝率予測値（-1が敗北、+1が勝利）。</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Result Overlay -->
+        <div id="result-overlay" class="modal-overlay hidden">
+            <div class="result-card glassmorphic">
+                <h2 id="result-title">対局終了</h2>
+                <div class="result-stats">
+                    <div class="stat-box">
+                        <span class="label">黒の総得点</span>
+                        <span class="value" id="result-black-score">0.0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="label">白の総得点</span>
+                        <span class="value" id="result-white-score">0.0</span>
+                    </div>
+                </div>
+                <h3 id="result-winner-text" class="winner-glow">黒の勝ち</h3>
+                <p id="result-detail"></p>
+                <div class="result-buttons">
+                    <button id="btn-export-sgf" class="btn btn-secondary">SGF保存 (棋譜出力)</button>
+                    <button id="btn-new-game" class="btn btn-primary">新しく対局する</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Layout Grid -->
+        <main class="game-layout">
+            <!-- Left Pane: Control Center -->
+            <section class="panel control-panel glassmorphic">
+                <div class="panel-header">
+                    <h3>コントロール</h3>
+                </div>
+
+                <div class="status-widget">
+                    <div class="turn-indicator">
+                        <div class="indicator-dot" id="turn-color-dot"></div>
+                        <span class="label">手番</span>
+                        <span class="value" id="current-turn-text">黒の番</span>
+                    </div>
+
+                    <div class="capture-widget">
+                        <div class="capture-box">
+                            <span class="dot black-dot"></span>
+                            <span class="label">黒のアゲハマ</span>
+                            <span class="value" id="captures-black">0</span>
+                        </div>
+                        <div class="capture-box">
+                            <span class="dot white-dot"></span>
+                            <span class="label">白のアゲハマ</span>
+                            <span class="value" id="captures-white">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button id="btn-pass" class="btn btn-secondary btn-full">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        パスする
+                    </button>
+                    <button id="btn-undo" class="btn btn-secondary btn-full">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                        一手戻す
+                    </button>
+                    <button id="btn-resign" class="btn btn-danger-outline btn-full">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></svg>
+                        投了する
+                    </button>
+                </div>
+
+                <div class="toggles-section">
+                    <div class="toggle-control">
+                        <span class="label">AI思考ヒートマップ</span>
+                        <label class="switch">
+                            <input type="checkbox" id="toggle-heatmap" checked>
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                    <div class="toggle-control">
+                        <span class="label">打石サウンド</span>
+                        <label class="switch">
+                            <input type="checkbox" id="toggle-sound" checked>
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="game-log-container">
+                    <label>着手履歴</label>
+                    <div class="game-log" id="move-log-box">
+                        <p class="empty-log">対局開始後に表示されます</p>
+                    </div>
+                </div>
+
+                <div class="reset-area">
+                    <button id="btn-reset-game" class="btn btn-danger-outline btn-full">対局を強制リセット</button>
+                </div>
+            </section>
+
+            <!-- Center Pane: Go Board -->
+            <section class="board-area">
+                <div class="board-wrapper" id="board-container">
+                    <div class="thinking-overlay idles" id="board-thinking-glow"></div>
+                    <canvas id="go-board-canvas" width="600" height="600"></canvas>
+                </div>
+                <div class="board-footer">
+                    <span id="coordinate-tracker">交点: --</span>
+                    <span id="last-move-label">最終手: なし</span>
+                </div>
+            </section>
+
+            <!-- Right Pane: AlphaZero MCTS Telemetry -->
+            <section class="panel telemetry-panel glassmorphic">
+                <div class="panel-header">
+                    <h3>AlphaZero 思考推移</h3>
+                    <span class="pulse-indicator" id="thinking-pulse">計算中...</span>
+                </div>
+
+                <!-- Winrate Radial Gauge -->
+                <div class="gauge-container">
+                    <div class="winrate-gauge-wrapper">
+                        <svg viewBox="0 0 100 100" class="gauge">
+                            <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+                            <circle class="gauge-fill" id="winrate-gauge-fill" cx="50" cy="50" r="40" stroke-dasharray="251.2" stroke-dashoffset="125.6"></circle>
+                        </svg>
+                        <div class="gauge-center">
+                            <span class="percentage" id="winrate-pct">50%</span>
+                            <span class="label" id="winrate-label">AIの勝率評価</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Search Metrics -->
+                <div class="metrics-grid">
+                    <div class="metric-box">
+                        <span class="label">検証プレイアウト</span>
+                        <span class="value" id="metric-sims">0 / 0</span>
+                    </div>
+                    <div class="metric-box">
+                        <span class="label">探索の深さ</span>
+                        <span class="value" id="metric-depth">0</span>
+                    </div>
+                    <div class="metric-box">
+                        <span class="label">計算速度</span>
+                        <span class="value" id="metric-speed">0 sims/s</span>
+                    </div>
+                </div>
+
+                <!-- Top Candidates Move Table -->
+                <div class="candidates-section">
+                    <label>AIが検討中の上位候補手</label>
+                    <div class="candidates-table-container">
+                        <table class="candidates-table">
+                            <thead>
+                                <tr>
+                                    <th>座標</th>
+                                    <th>検証率 (N)</th>
+                                    <th>直感率 (P)</th>
+                                    <th>評価値 (Q)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="candidates-tbody">
+                                <tr class="empty-row">
+                                    <td colspan="4">AIの思考開始後にリアルタイム表示されます</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Live Logs from MCTS Worker -->
+                <div class="worker-console-container">
+                    <label>MCTS Worker テレメトリ</label>
+                    <div class="worker-console" id="worker-console">
+                        <p class="console-line system-line">[System] MCTS Engine initialized. Waiting for placement...</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Pre-load dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+    <script src="go-engine.js"></script>
+    <script src="go-worker.js"></script>
+    <script src="nn-engine.js"></script>
+    <script src="audio.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
